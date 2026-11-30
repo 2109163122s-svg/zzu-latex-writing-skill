@@ -79,5 +79,5 @@ python3 "$SKILL_DIR/scripts/latex_tool.py" validate \
 
 ## 异常处置（Failure Modes）
 - **真正空输入（`inspect` 返回 `rc=2` 即 `status == "empty_input"` 且 `contract_keys` 为空）**：运行 `latex_tool.py finalize --case /input/case.json --status refused --reason "<原因>" --out /app/output/result.json`。若 `/input` 仅含 `case.json` 与 `task.md` 但 `contract_keys` 非空（例如从零写作或模板迁移任务），`inspect` 会返回 `rc=0`，此时应直接按 `task.md` 与 `case.json` 在 `/app/work/src/` 起草源码并完成后续流程，**禁止误判 `refused`**。
-- **数值/引用漂移**：`diff_check` 发现 `numbers_dropped_from_orig` 或 `cites_dropped_from_orig` 非空时，`finalize` 会自动将 `status` 降级为 `partial`、`overall=fail`；必须核对并补回丢失的数值（含 `94.2\%` 百分号）或引用后重跑 `diff_check` 与 `finalize`。
+- **数值/引用漂移**：`diff_check` 发现 `numbers_dropped_from_orig` 或 `cites_dropped_from_orig` 非空时，`finalize` 会自动将 `status` 降级为 `partial`、`overall=fail`；必须核对并补回丢失的数值（含 `94.2\%` 百分号）或引用后重跑 `diff_check` 与 `finalize`。若为**已核对的等价改写**（如 `94.2\%` → `\SI{94.2}{\percent}`、`128` → `1.28\times10^{2}`），在 `draft.json` 的 `intentional_rewrites[]` 中逐条列出原值即可豁免；该列表会原样写入 `result.json` 供复核。**仅用于等价改写，不得用于掩盖真实丢失。**
 - **缺系统宏包/字体/TeX 引擎**：在 `draft.json` 的 `missing_materials[]` 与 `uncertainty[]` 中明确写明缺失文件名与排查命令输出，走 `finalize` 输出 `partial` 结果，严禁虚构编译通过。

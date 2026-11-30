@@ -47,7 +47,7 @@ python3 scripts/latex_tool.py validate --case /input/case.json --result /app/out
 ## 5. 目录结构
 - `SKILL.md`：Agent 执行入口与工作流。
 - `scripts/latex_tool.py`：确定性检查、多轮构建、日志解析、差异核验与契约装配工具。
-- `scripts/selftest.py`：回归与对抗测试套件（10 个测试套件）。
+- `scripts/selftest.py`：回归与对抗测试套件（11 个测试套件）。
 - `references/error_catalog.md`：常见 LaTeX 编译错误根因速查表（13 类）。
 - `references/ab_evidence.md`：同工程基线 Agent vs Skill Agent 公平对照实验记录。
 - `examples/minimal_project/` & `examples/result.example.json`：最小可复现工程与示意输出。
