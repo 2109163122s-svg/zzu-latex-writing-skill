@@ -420,7 +420,8 @@ def cmd_lint(args: argparse.Namespace) -> int:
     all_cites: list[dict[str, Any]] = []
     has_thebibliography = False
     all_packages: dict[str, int] = {}
-    hyperref_line: int | None = None
+    file_packages: dict[str, dict[str, int]] = {}
+    file_hyperref_line: dict[str, int] = {}
     cjk_needed = False
 
     for tf in tex_files:
@@ -433,13 +434,15 @@ def cmd_lint(args: argparse.Namespace) -> int:
             has_thebibliography = True
 
         parsed = parse_packages_and_class(text)
+        fpkgs = file_packages.setdefault(rel, {})
         for pkg in parsed["packages"]:
             name = pkg["name"]
             all_packages.setdefault(name, pkg["line"])
+            fpkgs.setdefault(name, pkg["line"])
             if name in CJK_PACKAGES:
                 cjk_needed = True
-            if name == "hyperref" and hyperref_line is None:
-                hyperref_line = pkg["line"]
+            if name == "hyperref" and rel not in file_hyperref_line:
+                file_hyperref_line[rel] = pkg["line"]
 
         env_stack: list[tuple[str, int]] = []
         in_verbatim = False
@@ -541,10 +544,10 @@ def cmd_lint(args: argparse.Namespace) -> int:
         if p1 in all_packages and p2 in all_packages:
             errors.append({"code": "package_conflict", "message": f"Mutually exclusive packages loaded: {p1} (line {all_packages[p1]}) and {p2} (line {all_packages[p2]})"})
 
-    if hyperref_line is not None:
-        for pkg, pline in all_packages.items():
-            if pkg != "hyperref" and pkg not in AFTER_HYPERREF_ALLOWED and pline > hyperref_line:
-                warnings.append({"code": "package_order_warning", "line": pline, "message": f"Package '{pkg}' loaded after 'hyperref' (line {hyperref_line}); usually hyperref should load near the end."})
+    for frel, hline in file_hyperref_line.items():
+        for pkg, pline in file_packages.get(frel, {}).items():
+            if pkg != "hyperref" and pkg not in AFTER_HYPERREF_ALLOWED and pline > hline:
+                warnings.append({"code": "package_order_warning", "file": frel, "line": pline, "message": f"Package '{pkg}' loaded after 'hyperref' (line {hline}) in {frel}; usually hyperref should load near the end."})
 
     if engine == "pdflatex" and cjk_needed:
         errors.append({"code": "engine_mismatch", "message": "CJK characters or fontspec/xeCJK/ctex detected; use xelatex or lualatex instead of pdflatex."})
@@ -817,7 +820,11 @@ def cmd_build(args: argparse.Namespace) -> int:
     shutil.copytree(
         src_dir,
         src_out,
-        ignore=shutil.ignore_patterns(*CONTROL_FILES, "*.json", "*.aux", "*.log", "*.blg", "*.bbl", "*.toc", "*.out"),
+        ignore=shutil.ignore_patterns(
+            *CONTROL_FILES,
+            "*.aux", "*.log", "*.blg", "*.bbl", "*.toc", "*.out",
+            "lint_report.json", "build_report.json", "diff_report.json", "case_brief.json", "qa_report.json",
+        ),
     )
 
     report = {
@@ -850,6 +857,8 @@ def extract_numbers_and_cites(directory: Path) -> tuple[set[str], set[str]]:
         if p.suffix.lower() not in (TEX_EXTS | {".md", ".txt", ".csv"}):
             continue
         text = read_text_safe(p).replace(r"\%", "%")
+        # Normalize siunitx percentage macros like \SI{94.2}{\percent} or \qty{94.2}{\percent} -> 94.2%
+        text = re.sub(r"\\(?:SI|qty)\{([^}]+)\}\{\\percent\}", r"\1%", text)
         for m in re.finditer(r"(?<![A-Za-z0-9_.])(\d+\.\d+%?|\d+%|(?:\d+(?:\.\d+)?[eE][+-]?\d+)|\d{3,}%?)", text):
             nums.add(m.group(1))
         for m in re.finditer(r"\\(?:cite|citep|citet|parencite|textcite)\*?\{([^}]+)\}", text):
@@ -902,7 +911,6 @@ def cmd_init(args: argparse.Namespace) -> int:
         "case_id": case_data.get("case_id", ""),
         "status": "partial",
         "status_reason": "Initialized skeleton; pending build and verification.",
-        "contract_specs": contract_specs,
         "deliverables": {},
         "build_recipe": {},
         "diagnostics": {},
@@ -924,6 +932,7 @@ def cmd_finalize(args: argparse.Namespace) -> int:
     contract_keys = extract_contract_keys(case_data)
 
     draft = json.loads(read_text_safe(Path(args.draft))) if args.draft and Path(args.draft).is_file() else {}
+    draft.pop("contract_specs", None)
     lint_rep = json.loads(read_text_safe(Path(args.lint))) if args.lint and Path(args.lint).is_file() else {}
     build_rep = json.loads(read_text_safe(Path(args.build))) if args.build and Path(args.build).is_file() else {}
     diff_rep = json.loads(read_text_safe(Path(args.diff))) if args.diff and Path(args.diff).is_file() else {}
@@ -933,8 +942,9 @@ def cmd_finalize(args: argparse.Namespace) -> int:
     build_diag = build_rep.get("diagnostics", {})
     undef_refs = build_diag.get("undefined_references", [])
     undef_cites = build_diag.get("undefined_citations", [])
-    dropped_nums = diff_rep.get("numbers_dropped_from_orig", [])
-    dropped_cites = diff_rep.get("cites_dropped_from_orig", [])
+    rewrites = set(str(x) for x in draft.get("intentional_rewrites", []) if x is not None)
+    dropped_nums = [x for x in diff_rep.get("numbers_dropped_from_orig", []) if x not in rewrites]
+    dropped_cites = [x for x in diff_rep.get("cites_dropped_from_orig", []) if x not in rewrites]
 
     if getattr(args, "status", None) == "refused":
         status = "refused"

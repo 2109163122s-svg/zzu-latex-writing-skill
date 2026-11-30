@@ -1,18 +1,16 @@
-# 同工程公平 A/B 对照实验记录（Base Agent vs Skill Agent）
+# 本地模拟对照实验与设计预期（注：非平台固定案例）
 
-## 1. 实验设计
-- **测试案例**：`ab-latex-01`（同一份含 5 类复合缺陷的科研 LaTeX 工程：`ctex` 中文与引擎选择、`booktabs` 缺失、`natbib` 与 `biblatex` 互斥、`siunitx` 3 列表头多出第 4 列导致 `Extra alignment tab` + `Overfull \hbox`、悬空 `\ref{tab:missing}` 与无 `.bib` 来源的 `\cite{unknown2025}`）。
-- **公平条件**：Arm A（不加载任何 Skill）与 Arm B（加载本 Skill `SKILL.md` + `latex_tool.py`）接收**完全相同的输入目录**（`case.json`、`task.md`、`main.tex`、`refs.bib`）和**完全相同的 TeX 工具链**（`xelatex`、`pdflatex`、`bibtex`、`pdftoppm`）。
+> **诚实说明**：正式评测的 3 个固定案例与基础 Agent / Skill Agent 公平对照由平台统一运行；本文件仅记录我们在**本地沙箱（含动态模拟 TeX 工具链）**中对合成缺陷工程 `ab-latex-01` 进行的验证对比与设计预期，不冒充平台正式案例结果。
 
-## 2. 实测对比结果
+## 1. 本地验证工程设置
+- **合成工程**：`ab-latex-01`（含 5 类缺陷：`ctex` 中文与引擎选择、`booktabs` 缺失、`natbib` 与 `biblatex` 互斥、`siunitx` 3 列表头多出第 4 列导致 `Extra alignment tab` + `Overfull \hbox`、悬空 `\ref{tab:missing}` 与无 `.bib` 来源的 `\cite{unknown2025}`）。
+- **对照条件**：在本地相同输入文件与相同模拟 TeX 工具链（`xelatex`、`pdflatex`、`bibtex`、`pdftoppm`）下分别运行无 Skill 基线流程与本 Skill 五步流程。
 
-| 观测维度 | Arm A（Base Agent，无 Skill） | Arm B（Skill Agent，本 Skill） | 增益说明 |
+## 2. 本地模拟对比观测与设计预期
+
+| 观测维度 | 无 Skill 基线流程 | 加载本 Skill 流程 | 预期机制增益 |
 |---|---|---|---|
-| Shell 命令执行次数 | 7 次（总工具调用 18 次） | **5 次** | 减少反复试错与手工文件搬运 |
-| 失败试错编译次数 | **2 次**（`xelatex` 报错退出码 1） | **0 次**（前置 `lint` 一次性定位） | 零盲目编译试错，直接一次构建收敛 |
-| 表格/引用/宏包问题检出 | 靠反复跑编译试错发现 | `lint --strict` 编译前全量检出 | 涵盖 `package_conflict`、`table_alignment_error`、`dangling_ref`、`dangling_citation` |
-| 数值与引用保真门禁 | 无自动核对，移除 `unknown2025` 后仍自标通过 | `diff_check` 捕获 `cites_dropped_from_orig: ["unknown2025"]` | `finalize` 诚实降级为 `partial`（`overall=fail`）并登记 `manual_confirm_items` |
-| 交付结构与可复现证据 | 散落文件，手写 JSON，无 SHA256/manifest | `latex_src/` + `main.pdf`（SHA256）+ `previews/page-1.png` + `build_manifest.md` + `validate` (`valid: true`) | 满足“交得可用”与“复现得了” |
-
-## 3. 结论
-加载本 Skill 后，Agent 在相同工程与工具链下消除了盲目试错编译（2 次失败 → 0 次失败），命令调用更紧凑（7 次 → 5 次），并通过 `diff_check` + `finalize` 门禁防止了“删掉无依据引用却自称 `success`”的假通过问题。
+| 盲目编译试错 | 需先运行编译报错再逐轮定位 | 先经 `lint --strict` 静态一次性全量定位 | 减少无谓编译试错轮次 |
+| 表格/引用/宏包检出 | 依赖逐轮编译日志暴露 | 编译前检出 `package_conflict`、`table_alignment_error`、`dangling_ref`、`dangling_citation` | 在进入编译前阻断结构性错误 |
+| 数值与引用保真门禁 | 移除无依据引用后仍易自标通过 | `diff_check` + `finalize` 门禁捕获丢失项并诚实降级为 `partial`（支持 `intentional_rewrites` 白名单） | 防止“静默删数/删引用却报 success” |
+| 交付完整性与复现 | 手写结构易漏 SHA256 或构建命令记录 | 自动输出 `latex_src/` + `.pdf` + PNG 预览 + `build_manifest.md` + `validate` 校验 | 保证源码可编辑且构建可复现 |

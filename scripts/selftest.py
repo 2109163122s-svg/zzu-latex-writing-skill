@@ -340,7 +340,73 @@ def test_10_minimal_project_broken_table_detected() -> None:
         assert r.returncode == 1
         rep = json.loads(out.read_text(encoding="utf-8"))
         codes = {e["code"] for e in rep["errors"]}
+        wcodes = {w["code"] for w in rep["warnings"]}
         assert {"table_alignment_error", "dangling_ref", "dangling_citation"} <= codes
+        assert "package_order_warning" not in wcodes, rep["warnings"]
+
+
+def test_11_r1_r2_and_intentional_rewrites() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        src = root / "src"
+        src.mkdir()
+        (src / "main.tex").write_text("\\documentclass{article}\n\\begin{document}\n\\SI{94.2}{\\percent}\n\\end{document}\n", encoding="utf-8")
+        (src / "data.json").write_text('{"acc": 94.2}', encoding="utf-8")
+
+        # R1: data.json preserved in latex_src (using mock pdflatex)
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        impl = bin_dir / "pdflatex_impl.py"
+        impl.write_text(
+            "import sys, pathlib\n"
+            "if '--version' in sys.argv: print('pdfTeX mock'); sys.exit(0)\n"
+            "pathlib.Path('main.aux').write_text('\\\\relax\\n', encoding='utf-8')\n"
+            "pathlib.Path('main.log').write_text('Output written on main.pdf (1 page).\\n', encoding='utf-8')\n"
+            "pathlib.Path('main.pdf').write_bytes(b'%PDF-1.4\\n1 0 obj<< /Type /Page >>endobj\\n%%EOF\\n')\n",
+            encoding="utf-8",
+        )
+        if os.name == "nt":
+            (bin_dir / "pdflatex.cmd").write_text(f'@"{sys.executable}" "{impl}" %*\r\n', encoding="utf-8")
+        else:
+            sh_p = bin_dir / "pdflatex"
+            sh_p.write_text(f'#!/bin/sh\n"{sys.executable}" "{impl}" "$@"\n', encoding="utf-8")
+            sh_p.chmod(0o755)
+        env = os.environ.copy()
+        env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
+
+        out_dir = root / "out"
+        r_bld = run_cli(
+            "build", "--src-dir", str(src), "--engine", "pdflatex",
+            "--work-dir", str(root / "wb"), "--out-dir", str(out_dir),
+            "--report", str(root / "build.json"), env=env,
+        )
+        assert r_bld.returncode == 0
+        assert (out_dir / "latex_src" / "data.json").is_file(), "R1 failed: data.json was dropped from latex_src"
+
+        # R2: contract_specs not leaked into init skeleton or finalize result
+        case_p = root / "case.json"
+        case_p.write_text(json.dumps({"case_id": "c-r2", "output_contract": {"fields": {"deliverables": "dict"}}}), encoding="utf-8")
+        skel_p = root / "skel.json"
+        run_cli("init", "--case", str(case_p), "--out", str(skel_p))
+        skel = json.loads(skel_p.read_text(encoding="utf-8"))
+        assert "contract_specs" not in skel
+
+        # 4.1: \SI{94.2}{\percent} matches 94.2\% in diff_check; intentional_rewrites allows explicit override
+        orig = root / "orig"
+        orig.mkdir()
+        (orig / "main.tex").write_text("\\documentclass{article}\n\\begin{document}\n94.2\\% \\cite{c1}\n\\end{document}\n", encoding="utf-8")
+        diff_p = root / "diff.json"
+        run_cli("diff_check", "--orig-dir", str(orig), "--new-dir", str(src), "--out", str(diff_p))
+        diff_rep = json.loads(diff_p.read_text(encoding="utf-8"))
+        assert "94.2%" not in diff_rep["numbers_dropped_from_orig"], diff_rep
+
+        draft_p = root / "draft.json"
+        draft_p.write_text(json.dumps({"contract_specs": {"x": 1}, "intentional_rewrites": ["c1"]}), encoding="utf-8")
+        res_p = out_dir / "result.json"
+        run_cli("finalize", "--case", str(case_p), "--draft", str(draft_p), "--build", str(root / "build.json"), "--diff", str(diff_p), "--out", str(res_p))
+        res = json.loads(res_p.read_text(encoding="utf-8"))
+        assert "contract_specs" not in res
+        assert res["status"] == "success", res
 
 
 def main() -> int:
@@ -355,6 +421,7 @@ def main() -> int:
         test_8_diff_check_percent_and_finalize_gate,
         test_9_contract_fields_list_and_null_unfilled,
         test_10_minimal_project_broken_table_detected,
+        test_11_r1_r2_and_intentional_rewrites,
     ]
     for fn in tests:
         fn()
