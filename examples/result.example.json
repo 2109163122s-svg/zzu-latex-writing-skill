@@ -1,0 +1,77 @@
+{
+  "_example_notice": "最小调用示意输出，仅用于说明接口结构，不代表任何正式测试案例结果。",
+  "case_id": "example-latex-case-001",
+  "status": "success",
+  "case_status": "success",
+  "overall": "pass",
+  "status_reason": "Build converged cleanly with zero lint/compile errors and zero undefined references.",
+  "deliverables": {
+    "editable_src_dir": "latex_src",
+    "compiled_pdf": "main.pdf",
+    "preview_images": [
+      "previews/page-1.png"
+    ],
+    "build_manifest": "build_manifest.md"
+  },
+  "build_recipe": {
+    "main_tex": "main.tex",
+    "engine": "pdflatex",
+    "engine_version": "pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023)",
+    "bib_backend": "bibtex",
+    "packages": [
+      "amsmath",
+      "booktabs",
+      "graphicx",
+      "hyperref"
+    ],
+    "rounds_executed": 3,
+    "commands_executed": [
+      {
+        "cmd": "pdflatex -interaction=nonstopmode -file-line-error main.tex",
+        "returncode": 0
+      },
+      {
+        "cmd": "bibtex main",
+        "returncode": 0
+      },
+      {
+        "cmd": "pdflatex -interaction=nonstopmode -file-line-error main.tex",
+        "returncode": 0
+      },
+      {
+        "cmd": "pdflatex -interaction=nonstopmode -file-line-error main.tex",
+        "returncode": 0
+      }
+    ],
+    "pdf_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "pdf_pages": 2
+  },
+  "diagnostics": {
+    "lint_errors": [],
+    "lint_warnings": [],
+    "compile_errors": [],
+    "undefined_references": [],
+    "undefined_citations": [],
+    "overfull_boxes": [],
+    "bib_warnings": []
+  },
+  "changes": [
+    {
+      "file": "main.tex",
+      "change_type": "modified",
+      "added_lines": 4,
+      "removed_lines": 2,
+      "summary": "Fixed missing booktabs package and aligned tabular column count"
+    }
+  ],
+  "source_mappings": [
+    {
+      "target": "Table 1 metrics",
+      "source": "input/results.csv:L2-L5",
+      "note": "Preserved exact precision (94.2%) without rounding"
+    }
+  ],
+  "missing_materials": [],
+  "uncertainty": [],
+  "manual_confirm_items": []
+}

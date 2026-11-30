@@ -1,0 +1,15 @@
+% Deliberately broken variant for regression/demo:
+% Running `latex_tool.py lint` on this file reports:
+%   1) table_alignment_error (4 columns on a 3-column S-spec table)
+%   2) dangling_ref (missing_lbl)
+%   3) dangling_citation (missing_cite)
+\documentclass{article}
+\usepackage{booktabs,siunitx}
+\begin{document}
+See Table~\ref{missing_lbl} and~\cite{missing_cite}.
+\begin{tabular}{l S[table-format=2.1] S[table-format=1.3]}
+\toprule
+{Model} & {Acc} & {F1} & {ExtraCol} \\
+\bottomrule
+\end{tabular}
+\end{document}

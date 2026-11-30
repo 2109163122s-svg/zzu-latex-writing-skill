@@ -1,0 +1,28 @@
+name: weekly-skill-latex-writing
+version: 1.1.0
+challenge: product-arena-07-865de7e4
+entry_skill: SKILL.md
+runtime:
+  python: python3
+  packages: []
+  system_tools:
+    - pdflatex
+    - xelatex
+    - lualatex
+    - bibtex
+    - biber
+    - kpsewhich
+    - pdftoppm
+files:
+  - SKILL.md
+  - README.md
+  - GITHUB_URL.txt
+  - environment/resources.yaml
+  - scripts/latex_tool.py
+  - scripts/selftest.py
+  - references/error_catalog.md
+  - references/ab_evidence.md
+  - examples/result.example.json
+  - examples/minimal_project/main.tex
+  - examples/minimal_project/refs.bib
+  - examples/minimal_project/broken_table.tex
